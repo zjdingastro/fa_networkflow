@@ -1,5 +1,5 @@
 """
-JUST_fiberassign: Fiber Assignment Package for JUST Telescope
+fa_networkflow: Fiber Assignment Package for JUST Telescope
 
 This package provides algorithms for assigning spectroscopic fibers
 to astronomical targets for the Jiao Tong University Spectroscopic Telescope (JUST).

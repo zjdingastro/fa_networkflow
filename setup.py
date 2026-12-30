@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 """
-Setup script for JUST_fiberassign package.
+Setup script for fa_networkflow package.
 """
 
 from setuptools import setup, find_packages
@@ -15,14 +15,14 @@ def read_readme():
     return ''
 
 # Package metadata
-NAME = 'JUST_fiberassign'
+NAME = 'fa_networkflow'
 VERSION = '0.1.0'
 DESCRIPTION = 'Fiber Assignment Package for JUST Telescope'
 LONG_DESCRIPTION = read_readme()
 LONG_DESCRIPTION_CONTENT_TYPE = 'text/markdown'
 AUTHOR = 'JUST Telescope Team'
 AUTHOR_EMAIL = 'just-telescope@example.com'
-URL = 'https://github.com/zjdingastro/JUST_fiberassign'
+URL = 'https://github.com/zjdingastro/fa_networkflow'
 LICENSE = 'MIT'
 
 # Required packages (core library + MCF workflows in scripts/)
@@ -88,7 +88,7 @@ setup(
 
     # Additional files to include
     package_data={
-        'JUST_fiberassign': [
+        'fa_networkflow': [
             'survey_strategy/input/*.fits',
         ],
     },
@@ -98,7 +98,7 @@ setup(
 
     # Project URLs
     project_urls={
-        'Source': 'https://github.com/zjdingastro/JUST_fiberassign',
-        'Tracker': 'https://github.com/zjdingastro/JUST_fiberassign/issues',
+        'Source': 'https://github.com/zjdingastro/fa_networkflow',
+        'Tracker': 'https://github.com/zjdingastro/fa_networkflow/issues',
     },
 )

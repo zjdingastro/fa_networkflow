@@ -1,13 +1,13 @@
 Metadata-Version: 2.4
-Name: JUST_fiberassign
+Name: fa_networkflow
 Version: 0.1.0
 Summary: Fiber Assignment Package for JUST Telescope
-Home-page: https://github.com/zjdingastro/JUST_fiberassign
+Home-page: https://github.com/zjdingastro/fa_networkflow
 Author: JUST Telescope Team
 Author-email: just-telescope@example.com
 License: MIT
-Project-URL: Source, https://github.com/zjdingastro/JUST_fiberassign
-Project-URL: Tracker, https://github.com/zjdingastro/JUST_fiberassign/issues
+Project-URL: Source, https://github.com/zjdingastro/fa_networkflow
+Project-URL: Tracker, https://github.com/zjdingastro/fa_networkflow/issues
 Keywords: astronomy telescope fiber spectroscopy assignment
 Classifier: Development Status :: 3 - Alpha
 Classifier: Intended Audience :: Science/Research
@@ -46,9 +46,9 @@ Dynamic: requires-dist
 Dynamic: requires-python
 Dynamic: summary
 
-# JUST_fiberassign
+# fa_networkflow
 
-**JUST_fiberassign** is a Python package for spectroscopic fiber assignment on the Jiao Tong University Spectroscopic Telescope (JUST). It provides focal-plane geometry utilities, greedy assignment, and a min-cost-flow (MCF) solver with fiber-collision constraints. The design takes inspiration from the [DESI fiberassign](https://github.com/desihub/desi) package and is adapted to the JUST focal plane and patrol radius.
+**fa_networkflow** is a Python package for spectroscopic fiber assignment on the Jiao Tong University Spectroscopic Telescope (JUST). It provides focal-plane geometry utilities, greedy assignment, and a min-cost-flow (MCF) solver with fiber-collision constraints. The design takes inspiration from the [DESI fiberassign](https://github.com/desihub/desi) package and is adapted to the JUST focal plane and patrol radius.
 
 ## Features
 
@@ -61,8 +61,8 @@ Dynamic: summary
 ## Package layout
 
 ```
-JUST_fiberassign/
-├── JUST_fiberassign/           # Core library
+fa_networkflow/
+├── fa_networkflow/           # Core library
 │   ├── assign.py               # Greedy fiber assignment
 │   ├── network_flow.py         # Min-cost-flow solver and collision handling
 │   ├── fba_single_tile.py      # Single-tile MCF workflow (with decolliding)
@@ -107,8 +107,8 @@ Or install the package in editable mode (see below), which pulls in core depende
 ### From a local clone
 
 ```bash
-git clone git@github.com:zjdingastro/JUST_fiberassign.git
-cd JUST_fiberassign
+git clone git@github.com:zjdingastro/fa_networkflow.git
+cd fa_networkflow
 
 # Recommended: editable install (core + healpy)
 pip install -e .
@@ -119,14 +119,14 @@ pip install -e ".[visualization]"
 
 ### Using scripts without installing
 
-The scripts under `scripts/` expect the `JUST_fiberassign/` package on `PYTHONPATH`. Either install the package as above, or run from the repository root with:
+The scripts under `scripts/` expect the `fa_networkflow/` package on `PYTHONPATH`. Either install the package as above, or run from the repository root with:
 
 ```bash
-export PYTHONPATH="/path/to/JUST_fiberassign:${PYTHONPATH}"
+export PYTHONPATH="/path/to/fa_networkflow:${PYTHONPATH}"
 python scripts/mcf_singletiles_decollided.py --help
 ```
 
-## Core library (`JUST_fiberassign/`)
+## Core library (`fa_networkflow/`)
 
 | Module | Description |
 |--------|-------------|

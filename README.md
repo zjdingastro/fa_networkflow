@@ -2,7 +2,7 @@
 
 **fa_networkflow** is a Python package for spectroscopic fiber assignment on the Jiao Tong University Spectroscopic Telescope (JUST). It provides focal-plane geometry utilities, greedy assignment, a min-cost-flow (MCF) solver with fiber-collision constraints, and an optional single-tile calibration mode that reserves fibers for standard stars and blank skies. The design takes inspiration from the [DESI fiberassign](https://github.com/desihub/fiberassign) package and SDSS method (Blanton et al. 2003).
 
-The repository and inner library directory are named `fa_networkflow`. `setup.py` still registers the pip distribution name `JUST_fiberassign`.
+The repository, inner library directory, and pip distribution name are `fa_networkflow`.
 
 ## Features
 
@@ -69,7 +69,6 @@ pip install -e .
 git clone git@github.com:zjdingastro/fa_networkflow.git
 cd fa_networkflow
 
-# Installs the distribution currently named JUST_fiberassign in setup.py
 pip install -e .
 
 # Include matplotlib for plotting scripts
@@ -86,14 +85,14 @@ export PYTHONPATH="/path/to/fa_networkflow/fa_networkflow:${PYTHONPATH}"
 
 ### Using scripts without installing
 
-Scripts under `scripts/` import modules from the inner library directory. Several scripts still append hardcoded paths from earlier package names:
+Scripts under `scripts/` import modules from the inner library directory. Several scripts still append hardcoded local paths:
 
 | Script | Current `sys.path` entry |
 |--------|--------------------------|
 | `assign_targets.py` | `/home/zjding/fiberassignment/algorithm` and `from assign import assign_targets_greedy` |
-| `mcf_singletiles.py` | `/home/zjding/installed_packages/JUST_fiberassign/JUST_fiberassign/` |
-| `mcf_singletiles_decollided.py` | `/home/zjding/installed_packages/JUST_fiberassign/JUST_fiberassign/` |
-| `group_sky_coverage/cal_aperture_coverage.py` | `/home/zjding/installed_packages/JUST_fiberassign/JUST_fiberassign/` |
+| `mcf_singletiles.py` | `/home/zjding/installed_packages/fa_networkflow/fa_networkflow/` |
+| `mcf_singletiles_decollided.py` | `/home/zjding/installed_packages/fa_networkflow/fa_networkflow/` |
+| `group_sky_coverage/cal_aperture_coverage.py` | `/home/zjding/installed_packages/fa_networkflow/fa_networkflow/` |
 
 Set `PYTHONPATH` to this clone's inner library before running a script, and edit the hardcoded path in the script if that location does not exist:
 
@@ -323,7 +322,7 @@ Instrument data files under `parameters/` are resolved relative to the repositor
 
 ## Development
 
-Jupyter notebooks under `nb/` cover tile layout, multi-tile MCF, completeness plots, and single-tile calibration assignment (`mcf_singletiles_with_calibration.ipynb`). They are intended for interactive development. Several notebooks still contain hardcoded `JUST_fiberassign` or `fa-netflow` paths.
+Jupyter notebooks under `nb/` cover tile layout, multi-tile MCF, completeness plots, and single-tile calibration assignment (`mcf_singletiles_with_calibration.ipynb`). They are intended for interactive development. Several notebooks still contain hardcoded local paths, including some `fa-netflow` paths.
 
 ## License
 
