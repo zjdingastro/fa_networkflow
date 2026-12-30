@@ -17,7 +17,14 @@ from utils import (
     )
 from network_flow import (
     solve_tile_group,
-    aggregate_group_assignments_with_pairwise_repair
+    aggregate_group_assignments_with_pairwise_repair,
+    extract_assigned_targets_from_flow,
+    )
+from calibration_flow import (
+    SOURCE_NODES,
+    CalibrationSolveFailed,
+    calibration_quotas,
+    solve_single_tile_with_calibration,
     )
 import network_flow as _network_flow_module
 import contextlib
@@ -377,7 +384,9 @@ def fba_onetile_decollided(tile_ra, tile_dec, tile_id, gal_mtl, neighboring_fibe
     return fba_result, targets_id_list_alltiles_reachable
 
 
-def fba_onetile(tile_ra, tile_dec, tile_id, gal_mtl, neighboring_fiber_pairs, fiberpos_xy, eval_workers, max_iterations=None):
+def fba_onetile(tile_ra, tile_dec, tile_id, gal_mtl, neighboring_fiber_pairs, fiberpos_xy, eval_workers, max_iterations=None,
+                standard_star_mtl=None, sky_mtl=None, standard_fraction=0.02,
+                sky_fraction=0.08, max_eval_options=8):
     """
     tile_ra: float
     tile_dec: float
@@ -387,7 +396,21 @@ def fba_onetile(tile_ra, tile_dec, tile_id, gal_mtl, neighboring_fiber_pairs, fi
     fiberpos_xy: fiber positions in xy plane
     eval_workers: number of workers for evaluation
     max_iterations: maximum number of iterations for solve_tile_group; defaults to the module-level value
+    standard_star_mtl: optional standard-star catalog with MTL columns
+    sky_mtl: optional blank-sky catalog with MTL columns
+    standard_fraction: minimum fraction of fibers assigned to standards
+    sky_fraction: minimum fraction of fibers assigned to skies
     """
+    if standard_star_mtl is not None or sky_mtl is not None:
+        if standard_star_mtl is None or sky_mtl is None:
+            raise ValueError("Both standard_star_mtl and sky_mtl are required")
+        if max_iterations is None:
+            max_iterations = 10
+        return _fba_onetile_with_calibration(
+            tile_ra, tile_dec, tile_id, gal_mtl, standard_star_mtl, sky_mtl,
+            neighboring_fiber_pairs, fiberpos_xy, standard_fraction,
+            sky_fraction, max_iterations, max_eval_options, eval_workers,
+        )
     if max_iterations is None:
         max_iterations = globals().get("max_iterations", 1)
     gal_in_tile = _galaxies_in_tile_annulus(tile_ra, tile_dec, gal_mtl)
@@ -471,3 +494,155 @@ def fba_onetile(tile_ra, tile_dec, tile_id, gal_mtl, neighboring_fiber_pairs, fi
     )
     
     return fba_result, targets_id_list_alltiles_reachable
+
+
+
+def _first_rows_by_target_id(catalog):
+    _, first_idx = np.unique(catalog["TARGETID"], return_index=True)
+    return catalog[np.sort(first_idx)]
+
+
+def _fba_onetile_with_calibration(
+    tile_ra, tile_dec, tile_id, gal_mtl, standard_star_mtl, sky_mtl,
+    neighboring_fiber_pairs, fiberpos_xy, standard_fraction, sky_fraction,
+    max_iterations, max_eval_options, eval_workers=1,
+):
+    gal_in_tile = _galaxies_in_tile_annulus(tile_ra, tile_dec, gal_mtl)
+    standard_in_tile = _galaxies_in_tile_annulus(tile_ra, tile_dec, standard_star_mtl)
+    sky_in_tile = _galaxies_in_tile_annulus(tile_ra, tile_dec, sky_mtl)
+    gal_rows = _first_rows_by_target_id(gal_in_tile)
+    standard_rows = _first_rows_by_target_id(standard_in_tile)
+    sky_rows = _first_rows_by_target_id(sky_in_tile)
+    n_fibers = len(fiberpos_xy)
+    n_standard, n_sky = calibration_quotas(
+        n_fibers, standard_fraction, sky_fraction
+    )
+    if len(standard_rows) < n_standard or len(sky_rows) < n_sky:
+        raise FBASolveFailed(
+            f"Tile {tile_id}: insufficient in-tile calibration candidates "
+            f"({len(standard_rows)}/{n_standard} standards, "
+            f"{len(sky_rows)}/{n_sky} skies)"
+        )
+
+    targets_by_fiber = {}
+    tile_key = f"tile_{int(tile_id)}"
+    for rows in (gal_rows, standard_rows, sky_rows):
+        _, class_reachable = find_targets_in_one_tile((
+            tile_id, tile_ra, tile_dec, rows, fiberpos_xy,
+            TILE_INNER_RADIUS_DEG, TILE_OUTER_RADIUS_DEG, R_PATROL_DEG,
+            "TARGETID",
+        ))
+        for fiber_id, target_list in class_reachable.items():
+            targets_by_fiber.setdefault(fiber_id, []).extend(
+                int(target_id) for target_id in target_list
+            )
+
+    target_positions = {}
+    target_classes = {}
+    for class_name, rows in (
+        ("SCIENCE", gal_rows),
+        ("STANDARD", standard_rows),
+        ("SKY", sky_rows),
+    ):
+        for target_id, ra, dec in zip(rows["TARGETID"], rows["RA"], rows["DEC"]):
+            target_id = int(target_id)
+            target_positions[target_id] = (float(ra), float(dec))
+            target_classes[target_id] = class_name
+
+    targets_id_list_alltiles = {tile_key: targets_by_fiber}
+    tiles_ra = np.asarray([tile_ra], dtype=np.float64)
+    tiles_dec = np.asarray([tile_dec], dtype=np.float64)
+    collision_constraints = find_collided_pairs_in_one_tile((
+        tile_key, 0, tiles_ra, tiles_dec, targets_id_list_alltiles,
+        neighboring_fiber_pairs, target_positions, fiberpos_xy,
+        COLLISION_SEPARATION_ARCSEC,
+    ))
+    n_pairs = sum(len(p) for p in collision_constraints.values())
+    _log(
+        f"  Tile {tile_id}: quotas standards={n_standard}, skies={n_sky}; "
+        f"{len(collision_constraints)} fiber-pair constraints, {n_pairs} target pairs"
+    )
+    try:
+        flow_dict, cost, forbidden, n_assigned, n_used_fibers = solve_single_tile_with_calibration(
+            tile_id=tile_key,
+            targets_by_fiber=targets_by_fiber,
+            galaxy_ids=gal_rows["TARGETID"],
+            standard_ids=standard_rows["TARGETID"],
+            sky_ids=sky_rows["TARGETID"],
+            galaxy_priority=gal_rows["PRIORITY"],
+            galaxy_subpriority=gal_rows["SUBPRIORITY"],
+            collision_constraints=collision_constraints,
+            target_positions=target_positions,
+            n_standard=n_standard,
+            n_sky=n_sky,
+            max_iterations=max_iterations,
+            max_eval_options=max_eval_options,
+            eval_workers=eval_workers,
+        )
+    except CalibrationSolveFailed as exc:
+        raise FBASolveFailed(str(exc)) from exc
+
+    all_ids = np.concatenate((
+        np.asarray(gal_rows["TARGETID"], dtype=np.int64),
+        np.asarray(standard_rows["TARGETID"], dtype=np.int64),
+        np.asarray(sky_rows["TARGETID"], dtype=np.int64),
+    ))
+    assigned_targets_id, target_to_fiber = extract_assigned_targets_from_flow(
+        all_ids, flow_dict, source_nodes=SOURCE_NODES
+    )
+    assigned_set = set(target_to_fiber)
+    class_counts = {
+        class_name: sum(
+            target_classes[int(target_id)] == class_name
+            for target_id in assigned_set
+        )
+        for class_name in ("SCIENCE", "STANDARD", "SKY")
+    }
+    priority = {
+        int(target_id): float(value)
+        for target_id, value in zip(gal_rows["TARGETID"], gal_rows["PRIORITY"])
+    }
+    galaxy_priority_sum = float(sum(
+        priority[int(target_id)]
+        for target_id in assigned_set
+        if target_classes[int(target_id)] == "SCIENCE"
+    ))
+    _log(
+        f"  Calibration assignment finished: galaxies={class_counts['SCIENCE']}, "
+        f"standards={class_counts['STANDARD']}, skies={class_counts['SKY']}, "
+        f"used_fibers={n_used_fibers}/{n_fibers}, "
+        f"galaxy_priority_sum={galaxy_priority_sum:.6f}"
+    )
+    result = {
+        "assigned_targets_id": np.asarray(assigned_targets_id, dtype=np.int64),
+        "assigned_targets_set": assigned_set,
+        "target_to_fiber": target_to_fiber,
+        "target_classes": target_classes,
+        "class_counts": class_counts,
+        "required_standard_count": n_standard,
+        "required_sky_count": n_sky,
+        "galaxy_priority_sum": galaxy_priority_sum,
+        "flow_cost": cost,
+        "forbidden_assignments": forbidden,
+        "violations_before": 0,
+        "violations_after": 0,
+        "removed_targets": set(),
+    }
+    return result, targets_id_list_alltiles
+
+
+def load_skies_from_healpix(
+    ra_deg, dec_deg, sky_dir, radius_deg, nside=16, nest=False,
+):
+    pix_ids = _healpix_ids_for_disc(ra_deg, dec_deg, radius_deg, nside, nest=nest)
+    cats = []
+    for pix_id in pix_ids:
+        path = os.path.join(sky_dir, f"sky_healpix_{int(pix_id):05d}.fits")
+        if os.path.isfile(path):
+            cats.append(Table.read(path))
+    if not cats:
+        return Table(
+            names=["TARGETID", "RA", "DEC", "PRIORITY", "SUBPRIORITY", "HEALPIXID"],
+            dtype=[np.int64, np.float64, np.float64, np.float64, np.float64, np.int64],
+        )
+    return vstack(cats, metadata_conflicts="silent")

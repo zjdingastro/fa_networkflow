@@ -616,6 +616,8 @@ def write_fba_onetile(
     targets_id_list_alltiles,
     out_fits_path=None,
     overwrite=True,
+    target_classes=None,
+    quota_metadata=None,
 ):
     """
     Write one tile's fiber-assignment result into a FITS file with two table HDUs.
@@ -634,6 +636,10 @@ def write_fba_onetile(
         Output FITS path. If None, use "fba_<tile_id>.fits" in current directory.
     overwrite : bool
         Whether to overwrite existing file.
+    target_classes : dict or None
+        Optional TARGETID to class-name mapping, such as SCIENCE/STANDARD/SKY.
+    quota_metadata : dict or None
+        Optional calibration metadata for the primary FITS header.
     """
     if len(assigned_targets_id) != len(assigned_fiber_id):
         raise ValueError("assigned_targets_id and assigned_fiber_id must have the same length")
@@ -644,10 +650,15 @@ def write_fba_onetile(
 
     # HDU1: assigned targets on fibers for this tile.
     order_assigned = np.lexsort((assigned_targets_id, assigned_fiber_id))
-    tbl_assign = Table(
-        [assigned_targets_id[order_assigned], assigned_fiber_id[order_assigned]],
-        names=["TARGETID", "FIBERID"],
-    )
+    assigned_columns = [assigned_targets_id[order_assigned], assigned_fiber_id[order_assigned]]
+    assigned_names = ["TARGETID", "FIBERID"]
+    if target_classes is not None:
+        assigned_columns.append(np.asarray([
+            target_classes[int(target_id)]
+            for target_id in assigned_targets_id[order_assigned]
+        ], dtype="U8"))
+        assigned_names.append("TARGET_TYPE")
+    tbl_assign = Table(assigned_columns, names=assigned_names)
 
     # HDU2: all reachable TARGETID-FIBERID pairs for this tile.
     per_fiber = targets_id_list_alltiles.get(tile_id, {})
@@ -670,13 +681,23 @@ def write_fba_onetile(
         reach_tids = np.asarray([], dtype=np.int64)
         reach_fids = np.asarray([], dtype=np.int32)
 
-    tbl_reach = Table([reach_tids, reach_fids], names=["TARGETID", "FIBERID"])
+    reach_columns = [reach_tids, reach_fids]
+    reach_names = ["TARGETID", "FIBERID"]
+    if target_classes is not None:
+        reach_columns.append(np.asarray([
+            target_classes[int(target_id)] for target_id in reach_tids
+        ], dtype="U8"))
+        reach_names.append("TARGET_TYPE")
+    tbl_reach = Table(reach_columns, names=reach_names)
 
     if out_fits_path is None:
         safe_tile = tile_id.replace("/", "_")
         out_fits_path = f"fba_{safe_tile}.fits"
 
     primary_hdu = astropy_fits.PrimaryHDU()
+    if quota_metadata is not None:
+        for key, value in quota_metadata.items():
+            primary_hdu.header[key] = value
     hdu_assign = astropy_fits.table_to_hdu(tbl_assign)
     hdu_assign.name = "ASSIGNED"
     hdu_reach = astropy_fits.table_to_hdu(tbl_reach)

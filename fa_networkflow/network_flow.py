@@ -15,7 +15,8 @@ def _angular_sep_arcsec_scalar(ra_i_deg, dec_i_deg, ra_j_deg, dec_j_deg):
 
 ## Verify that assignment results satisfy collision constraints
 def check_collision_constraints(flow_dict, target_id_array_unique,
-                                collision_constraints, target_positions):
+                                collision_constraints, target_positions,
+                                source_nodes=("source",)):
     """
     Check whether assignment results satisfy collision constraints.
 
@@ -24,6 +25,7 @@ def check_collision_constraints(flow_dict, target_id_array_unique,
         target_id_array_unique: Array of all unique target IDs
         collision_constraints: Collision constraints dict
         target_positions: Target positions dict
+        source_nodes: Flow source nodes to inspect for assigned targets
 
     Returns:
         violations: List of assignments that violate constraints
@@ -31,11 +33,13 @@ def check_collision_constraints(flow_dict, target_id_array_unique,
     if flow_dict is None:
         return []
 
-    source_flow = flow_dict.get("source") or {}
     target_to_fiber = {}
     for target_id in target_id_array_unique:
         target_node = f"t_{target_id}"
-        if source_flow.get(target_node, 0) != 1:
+        if not any(
+            (flow_dict.get(source_node) or {}).get(target_node, 0) == 1
+            for source_node in source_nodes
+        ):
             continue
         for next_node, flow_value in (flow_dict.get(target_node) or {}).items():
             if flow_value == 1 and next_node.startswith("tile_") and "_fiber_" in next_node:
@@ -233,14 +237,18 @@ def _fiber_reachable_via_flow(flow_dict, start_node, max_hops=512):
                 q.append((v, h + 1))
     return None
 
-def extract_assigned_targets_from_flow(target_id_array_unique, flow_dict):
+def extract_assigned_targets_from_flow(target_id_array_unique, flow_dict,
+                                       source_nodes=("source",)):
     """Extract assignment info from flow_dict, including paths through auxiliary nodes."""
     target_to_fiber = {}
     assigned_targets_id = []
 
     for target_id in target_id_array_unique:
         target_node = f"t_{target_id}"
-        if flow_dict.get("source", {}).get(target_node, 0) != 1:
+        if not any(
+            flow_dict.get(source_node, {}).get(target_node, 0) == 1
+            for source_node in source_nodes
+        ):
             continue
         fiber_node = _fiber_reachable_via_flow(flow_dict, target_node)
         if fiber_node is not None:
